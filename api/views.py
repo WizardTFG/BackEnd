@@ -132,3 +132,19 @@ def change_username(request):
 def delete_account(request):
     request.user.delete()
     return Response({'message': 'Cuenta eliminada'})
+
+
+# Cerrar sesión (invalida el refresh token en todos los subdominios)
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def logout_user(request):
+    refresh_token = request.data.get('refresh')
+
+    if refresh_token:
+        try:
+            token = RefreshToken(refresh_token)
+            token.blacklist()
+        except Exception:
+            pass
+
+    return Response({'message': 'Sesión cerrada'})

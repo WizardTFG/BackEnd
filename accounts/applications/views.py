@@ -5,7 +5,7 @@ from django.contrib.auth.models import User
 from django.db.models import Q
 
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 
@@ -19,6 +19,19 @@ from .serializers import (
     ClinicianSerializer,
     ApplicationSerializer
 )
+
+
+def user_has_application_access(user, application):
+    if not user or not user.is_authenticated:
+        return False
+
+    if application.created_by_id == user.id:
+        return True
+
+    return ApplicationClinician.objects.filter(
+        application=application,
+        clinician=user
+    ).exists()
 
 
 @api_view(['GET'])
@@ -45,7 +58,6 @@ def search_clinicians(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_application(request):
-
     if (
         not hasattr(request.user, 'profile')
         or not request.user.profile.is_admin
@@ -74,7 +86,6 @@ def create_application(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def my_applications(request):
-
     is_admin = (
         hasattr(request.user, 'profile')
         and request.user.profile.is_admin
@@ -103,18 +114,22 @@ def my_applications(request):
 
 
 @api_view(['GET'])
-@permission_classes([AllowAny])
+@permission_classes([IsAuthenticated])
 def application_by_slug(request, slug):
-
     try:
         application = Application.objects.prefetch_related(
             'forms'
         ).get(slug=slug)
-
     except Application.DoesNotExist:
         return Response(
-            {'error': 'Aplicación no encontrada'},
+            {'error': 'Aplicación no encontrada.'},
             status=status.HTTP_404_NOT_FOUND
+        )
+
+    if not user_has_application_access(request.user, application):
+        return Response(
+            {'error': 'No tienes permisos para acceder a esta aplicación.'},
+            status=status.HTTP_403_FORBIDDEN
         )
 
     serializer = ApplicationSerializer(application)
@@ -123,7 +138,6 @@ def application_by_slug(request, slug):
 
 
 def validate_answers(application, answers):
-
     if not isinstance(answers, dict):
         return {
             'answers': 'Las respuestas deben tener un formato válido.'
@@ -138,7 +152,6 @@ def validate_answers(application, answers):
             }
 
         for index, field in enumerate(form.fields):
-
             if not isinstance(field, dict):
                 return {
                     'fields': 'La configuración de los campos no es válida.'
@@ -150,7 +163,6 @@ def validate_answers(application, answers):
     errors = {}
 
     for key, field in expected_fields.items():
-
         value = answers.get(key)
 
         field_type = field.get('type')
@@ -204,18 +216,22 @@ def validate_answers(application, answers):
 
 
 @api_view(['POST'])
-@permission_classes([AllowAny])
+@permission_classes([IsAuthenticated])
 def submit_application_response(request, slug):
-
     try:
         application = Application.objects.prefetch_related(
             'forms'
         ).get(slug=slug)
-
     except Application.DoesNotExist:
         return Response(
             {'error': 'Aplicación no encontrada.'},
             status=status.HTTP_404_NOT_FOUND
+        )
+
+    if not user_has_application_access(request.user, application):
+        return Response(
+            {'error': 'No tienes permisos para enviar respuestas en esta aplicación.'},
+            status=status.HTTP_403_FORBIDDEN
         )
 
     answers = request.data.get('answers')
