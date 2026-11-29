@@ -30,6 +30,8 @@ class ApplicationSerializer(serializers.ModelSerializer):
         required=False
     )
 
+    clinicians = serializers.SerializerMethodField()
+
     forms = FormSerializer(many=True, required=False)
 
     class Meta:
@@ -40,9 +42,18 @@ class ApplicationSerializer(serializers.ModelSerializer):
             'slug',
             'description',
             'clinician_ids',
+            'clinicians',
             'forms',
             'created_at'
         ]
+
+    def get_clinicians(self, obj):
+        clinicians = [
+            relation.clinician
+            for relation in obj.clinicians.all()
+        ]
+
+        return ClinicianSerializer(clinicians, many=True).data
 
     def create(self, validated_data):
         clinician_ids = validated_data.pop('clinician_ids', [])
@@ -50,7 +61,9 @@ class ApplicationSerializer(serializers.ModelSerializer):
 
         application = Application.objects.create(**validated_data)
 
-        clinicians = User.objects.filter(id__in=set(clinician_ids))
+        clinicians = User.objects.filter(
+            id__in=set(clinician_ids)
+        )
 
         ApplicationClinician.objects.bulk_create([
             ApplicationClinician(

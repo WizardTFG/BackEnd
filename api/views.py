@@ -105,3 +105,30 @@ def current_user(request):
         "imagen": profile.imagen,
         "is_admin": profile.is_admin
     })
+
+# Cambiar username
+@api_view(['PATCH'])
+@permission_classes([IsAuthenticated])
+def change_username(request):
+    username = request.data.get('username', '').strip()
+
+    if not username:
+        return Response({'error': 'Username vacío'}, status=400)
+
+    if User.objects.filter(username__iexact=username).exclude(
+        id=request.user.id
+    ).exists():
+        return Response({'error': 'Username ya existe'}, status=400)
+
+    request.user.username = username
+    request.user.save(update_fields=['username'])
+
+    return Response({'username': username})
+
+
+# Eliminar cuenta
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def delete_account(request):
+    request.user.delete()
+    return Response({'message': 'Cuenta eliminada'})
